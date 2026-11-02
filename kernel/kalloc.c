@@ -21,6 +21,7 @@ struct run {
 struct {
   struct spinlock lock;
   struct run *freelist;
+  int refcount[(PHYSTOP - KERNBASE) / PGSIZE];
 } kmem;
 
 void
@@ -51,6 +52,16 @@ kfree(void *pa)
   if (((uint64)pa % PGSIZE) != 0 || (char *)pa < end || (uint64)pa >= PHYSTOP)
     panic("kfree");
 
+  int index = ((uint64)pa - KERNBASE) / PGSIZE;
+
+  kmem.refcount[index]--;
+
+  // NEW: страницу ещё используют другие процессы
+  if (kmem.refcount[index] > 0) {
+    release(&kmem.lock);
+    return;
+  }
+
   // Fill with junk to catch dangling refs.
   memset(pa, 1, PGSIZE);
 
@@ -72,8 +83,12 @@ kalloc(void)
 
   acquire(&kmem.lock);
   r = kmem.freelist;
-  if (r)
+  if (r){
     kmem.freelist = r->next;
+
+    int index = ((uint64)r - KERNBASE) / PGSIZE;
+    kmem.refcount[index] = 1;
+  }
   release(&kmem.lock);
 
   if (r)
