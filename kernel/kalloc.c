@@ -68,22 +68,38 @@ kfree(void *pa)
   pop_off();
 }
 
-struct run *
-kalloc_steal_freepage(){
-  struct run * r = 0;
-  for(int i=0; i < NCPU; i++){
-    // steal free page
-    acquire(&kmem[i].lock);
-    r = kmem[i].freelist;
-    //if exist
-    if (r){
-      kmem[i].freelist = r->next;
-      release(&kmem[i].lock);
-      return r;
-    }
-    release(&kmem[i].lock);
+
+static void
+kalloc_steal_freepages(int id)
+{
+  struct run *r = 0;
+  int count = 1;
+
+  for(int i = 0; i < NCPU; i++){
+    if(i == id)
+      continue;
+
+	  acquire(&kmem[i].lock);
+	  r = kmem[i].freelist;
+	  if (r){
+		struct run *tail = r;
+		while(count < 8 && tail->next != 0){
+		  count++;
+		  tail = tail->next;
+		}
+	      kmem[i].freelist = tail->next;
+		  tail->next = 0;
+		  release(&kmem[i].lock);
+
+		  acquire(&kmem[id].lock);
+		  tail->next = kmem[id].freelist;
+		  kmem[id].freelist = r;
+		  release(&kmem[id].lock);
+	      return;
+	  }
+	  release(&kmem[i].lock);
   }
-  return r;
+  return;
 }
 
 // Allocate one 4096-byte page of physical memory.
@@ -101,13 +117,18 @@ kalloc(void)
   if (r)
     kmem[i].freelist = r->next;
   release(&kmem[i].lock);
-  pop_off();
 
   if(!r){
-    r = kalloc_steal_freepage();
+    kalloc_steal_freepages(i);
+    acquire(&kmem[i].lock);
+    r = kmem[i].freelist;
+    if (r)
+      kmem[i].freelist = r->next;
+    release(&kmem[i].lock);
   }
 
   if (r)
     memset((char *)r, 5, PGSIZE); // fill with junk
+  pop_off();
   return (void *)r;
 }
