@@ -129,31 +129,51 @@ release(struct spinlock *lk)
 static void
 read_acquire_inner(struct rwspinlock *rwlk)
 {
-  // Put your implementation here.
+  while(1){
+    __atomic_fetch_add(&rwlk->readers, 1, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&rwlk->writers, __ATOMIC_SEQ_CST) == 0){ // Атомарно читает значение переменной. Ничего не изменяет.
+      return;
+    }
+    else{
+      __atomic_fetch_sub(&rwlk->readers, 1, __ATOMIC_SEQ_CST);
+      while (__atomic_load_n(&rwlk->writers, __ATOMIC_SEQ_CST) != 0) {
+      }
+    }
+  }
 }
 
 static void
 read_release_inner(struct rwspinlock *rwlk)
 {
-  // Put your implementation here.
+  __atomic_fetch_sub(&rwlk->readers, 1, __ATOMIC_SEQ_CST);
+  return;
 }
 
 static void
 write_acquire_inner(struct rwspinlock *rwlk)
 {
-  // Put your implementation here.
+  __atomic_fetch_add(&rwlk->writers, 1, __ATOMIC_SEQ_CST);
+  while (__atomic_exchange_n(&rwlk->writer_active, 1, __ATOMIC_SEQ_CST) != 0) {
+  }
+  while (__atomic_load_n(&rwlk->readers, __ATOMIC_SEQ_CST) != 0){ // Атомарно читает значение переменной. Ничего не изменяет.
+  }
+  return;
 }
 
 static void
 write_release_inner(struct rwspinlock *rwlk)
 {
-  // Put your implementation here.
+  __atomic_fetch_sub(&rwlk->writer_active, 1, __ATOMIC_SEQ_CST);
+  __atomic_fetch_sub(&rwlk->writers, 1, __ATOMIC_SEQ_CST);
+  return;
 }
 
 void
 initrwlock(struct rwspinlock *rwlk)
 {
-  // Put your implementation here.
+  rwlk->readers = 0;
+  rwlk->writers = 0;
+  rwlk->writer_active = 0;
 }
 
 void

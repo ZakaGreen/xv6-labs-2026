@@ -83,7 +83,7 @@ kalloc_steal_freepages(int id)
 	  r = kmem[i].freelist;
 	  if (r){
 		struct run *tail = r;
-		while(count < 8 && tail->next != 0){
+		while(count < 4 && tail->next != 0){
 		  count++;
 		  tail = tail->next;
 		}
