@@ -333,6 +333,7 @@ sys_open(void)
   struct file *f;
   struct inode *ip;
   int n;
+  int retries;
 
   argint(1, &omode);
   if ((n = argstr(0, path, MAXPATH)) < 0)
@@ -347,15 +348,31 @@ sys_open(void)
       return -1;
     }
   } else {
-    if ((ip = namei(path)) == 0) {
-      end_op();
-      return -1;
-    }
-    ilock(ip);
-    if (ip->type == T_DIR && omode != O_RDONLY) {
-      iunlockput(ip);
-      end_op();
-      return -1;
+    while(1){
+      if ((ip = namei(path)) == 0) {
+        end_op();
+        return -1;
+      }
+      ilock(ip);
+      if (ip->type == T_DIR && omode != O_RDONLY) {
+        iunlockput(ip);
+        end_op();
+        return -1;
+      }
+      if (ip->type == T_SYMLINK && !(omode & O_NOFOLLOW)){
+        //1)Nacitaj obsah suboru do 'path' --> readi()
+        if(retries++ >= 10 || readi(ip, 0, path, 0, ip->size) != ip->size){
+          iunlockput(ip);
+          end_op();
+          return -1;
+        }
+        path[ip->size] = '\0';
+
+        //2)Odomkni inode a zniz referencie na inode --> iunlockput()
+        iunlockput(ip);
+        continue;
+      }
+      break;
     }
   }
 
@@ -526,5 +543,36 @@ sys_pipe(void)
     fileclose(wf);
     return -1;
   }
+  return 0;
+}
+
+uint64
+sys_symlink(void){
+  char target[MAXPATH], path[MAXPATH];
+  struct inode *ip;
+
+  if (argstr(0, target, MAXPATH) < 0 || argstr(1, path, MAXPATH) < 0)
+    return -1;
+
+  begin_op();
+
+  //1) vytvor subor 'path' typ T_SYMLINK -- create()
+  if ((ip = create(path, T_SYMLINK, 0, 0)) == 0){
+    end_op();
+    return -1;
+  }
+
+  //2) do datovych blokov suboru 'path' uloz retazec 'target' --writei()
+  if (writei(ip, 0, (uint64)target, 0, strlen(target) + 1) != strlen(target)){
+    iunlockput(ip);
+    end_op();
+    //3)zmaz subor
+    myproc()->trapframe->a0 = myproc()->trapframe->a1;
+    sys_unlink();
+    return -1;
+  }
+
+  iunlockput(ip);
+  end_op();
   return 0;
 }
