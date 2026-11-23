@@ -528,3 +528,46 @@ sys_pipe(void)
   }
   return 0;
 }
+
+uint64
+sys_mmap(void){
+  uint64 addr;
+  unsigned long len;
+  int prot, glags;
+  struct file *f;
+  long int offset;
+
+  struct proc *p = myproc();
+  struct vma *vma;
+
+  argaddr(0, &addr);
+  len = (unsigned long)p->trapframe->a1;
+  argint(2, &prot);
+  argint(3, &flags);
+  if (argfd(4, 0, &f) < 0)
+    panic("mmap: fd");
+  offset = (long int)p->trapframe->a5;
+
+  if (addr)
+    panic("sys_mmap: addr");
+  if (!len)
+    panic("sys_mmap: len");
+  if (prot & ~(PROT_READ | PROT_WRITE))
+    panic("sys_mmap: prot");
+  if (flags != MAP_SHARED && flags != MAP_PRIVATE)
+    panic("sys_mmap: flags");
+  if (offset)
+    panic("sys_mmap: offset");
+
+  //doesnt allow read/write mapping of a file opened read-omly!
+  if ((prot & PROT_WRITE) && flags == MAP_SHARED && !f-> writable)
+    panic("sys_mmap: write mapping of a file opened read-only");
+
+    vma = allocvma(len);
+    vma->prot = prot;
+    vma->flags = flags;
+    vma->f = filedup(f);
+    vma->offset = offset;
+  
+    return vma->addr;
+}

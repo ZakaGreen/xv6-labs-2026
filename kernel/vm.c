@@ -459,9 +459,13 @@ uint64
 vmfault(pagetable_t pagetable, uint64 psz, uint64 va, int read)
 {
   uint64 mem;
+  struct vma *vma = findvma(va);
 
-  if (va >= psz)
+  if (!vma && va >= psz)
     return 0;
+  else if (vma && !read && !(vma->prot & PROT_WRITE))
+    return 0;
+
   va = PGROUNDDOWN(va);
   if (ismapped(pagetable, va)) {
     return 0;
@@ -470,6 +474,20 @@ vmfault(pagetable_t pagetable, uint64 psz, uint64 va, int read)
   if (mem == 0)
     return 0;
   memset((void *)mem, 0, PGSIZE);
+
+  if (vma){
+    begin_op();
+    ilock(vma->f->ip);
+    readi(vma->f->ip, 0, mem, va - vma->addr + vma->offset, PGSIZE);
+    iunlock(vma->f->ip);
+    end_op();
+  }
+  
+  int flags = PTE_U | PTE_R;
+  if (!vma || vma->prot & PROT_WRITE){
+    flags |= PTE_W;
+  }
+
   if (mappages(pagetable, va, PGSIZE, mem, PTE_W | PTE_U | PTE_R) != 0) {
     kfree((void *)mem);
     return 0;

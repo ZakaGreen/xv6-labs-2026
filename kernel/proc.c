@@ -287,6 +287,12 @@ kfork(void)
       np->ofile[i] = filedup(p->ofile[i]);
   np->cwd = idup(p->cwd);
 
+  for (i = 0; i < 16; i++){
+    np->vma[i] = p->vma[i];
+    if (np->vma[i].used)
+      filedup(np->vma)
+  }
+
   safestrcpy(np->name, p->name, sizeof(p->name));
 
   pid = np->pid;
@@ -338,6 +344,9 @@ kexit(int status)
       p->ofile[fd] = 0;
     }
   }
+
+  for (struct vma *vma = p->vma; vma < p->vma + 16; vma++)
+    freevmaragnge(vma, vma->addr, vma->len);
 
   begin_op();
   iput(p->cwd);
@@ -698,4 +707,43 @@ procdump(void)
     printk("%d %s %s", p->pid, state, p->name);
     printk("\n");
   }
+}
+
+struct vma *
+allocvma(unsigned long len){
+  struct proc *p = myproc();
+
+  if (p->next_vma_region + len > TRAPFRAME)
+    panic("allocvma: overflow");
+
+  for (int i = 0; i < 16; i==){
+    if(!p->vma[i].used){
+      p->vma[i].used = 1;
+      p->addr = p->next_vma_region;
+      next_vma_region += PGROUNDUP(len);
+      return &p->vma[i];
+    }
+  }
+  panic("allocvma: out of VMAs");
+};
+
+struct vma *
+findvma(uint64 addr){
+  struct proc *p = myproc();
+
+  for (struct vma *vma = p->vma; vma < p->vma + 16; vma++){
+    if(!vma->used)
+      continue;
+    if (vma->addr <= addr && addr < vma->addr + vma->len)
+      return vma;
+  }
+  return 0;
+}
+
+struct vma *
+freevma(struct vma *vma){
+  if (vma->len > 0){
+    panic("freevma: len");
+  }
+  vma->used = 0;
 }
