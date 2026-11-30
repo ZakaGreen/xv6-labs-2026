@@ -418,13 +418,13 @@ ireclaim(int dev)
 // If there is no such block, bmap allocates one.
 // returns 0 if out of disk space.
 static uint
-bmap(struct inode *ip, uint bn)
+bmap(struct inode *ip, uint bn) //bn - индекс блока внутри addrs[]
 {
-  uint addr, *a;
-  struct buf *bp;
+  uint addr, *a; //Номер дискового блока, Указатель на массив номеров блоков внутри indirect block
+  struct buf *bp; //Указатель на буфер дискового блока в Buffer Cache
 
   if (bn < NDIRECT) {
-    if ((addr = ip->addrs[bn]) == 0) {
+    if ((addr = ip->addrs[bn]) == 0) { //Если дисковый блок addrs[bn] свободен 
       addr = balloc(ip->dev);
       if (addr == 0)
         return 0;
@@ -432,22 +432,65 @@ bmap(struct inode *ip, uint bn)
     }
     return addr;
   }
-  bn -= NDIRECT;
+  bn -= NDIRECT; //индекс внутри inderect block
 
   if (bn < NINDIRECT) {
     // Load indirect block, allocating if necessary.
-    if ((addr = ip->addrs[NDIRECT]) == 0) {
+    if ((addr = ip->addrs[NDIRECT]) == 0) { //загрузили или создали inderect block
       addr = balloc(ip->dev);
       if (addr == 0)
         return 0;
       ip->addrs[NDIRECT] = addr;
     }
-    bp = bread(ip->dev, addr);
-    a = (uint *)bp->data;
+    bp = bread(ip->dev, addr); //находит или загружает содержимое дискового блока addr в Buffer Cache и возвращает указатель на заблокированный struct buf
+    a = (uint *)bp->data; // конкретно те 1024 б блока
     if ((addr = a[bn]) == 0) {
       addr = balloc(ip->dev);
       if (addr) {
         a[bn] = addr;
+        log_write(bp);
+      }
+    }
+    brelse(bp); // снимает замок который блокировал использование буфера bp. Захват был в bread
+    return addr;
+  }
+
+  bn -= NINDIRECT;
+
+  if (bn < NDINDIRECT) {
+    // Load indirect block, allocating if necessary.
+    if ((addr = ip->addrs[NDIRECT + 1]) == 0) { //загрузили или создали inderect block
+      addr = balloc(ip->dev);
+      if (addr == 0)
+        return 0;
+      ip->addrs[NDIRECT + 1] = addr;
+    }
+    uint first = bn / NINDIRECT; // NINDIRECT = 256
+    uint second = bn % NINDIRECT;
+    bp = bread(ip->dev, addr); //находит или загружает содержимое дискового блока addr в Buffer Cache и возвращает указатель на заблокированный struct buf
+    a = (uint *)bp->data; // конкретно те 1024 B блока
+    if ((addr = a[first]) == 0) {
+      addr = balloc(ip->dev);
+      if (addr) {
+        a[first] = addr;
+        log_write(bp);
+      }
+    }
+    brelse(bp); // снимает замок который блокировал использование буфера bp. Захват был в bread
+    
+    // Проверяем, удалось ли получить indirect block
+    if (addr == 0)
+      return 0;
+
+    // Загружаем indirect block второго уровня
+    bp = bread(ip->dev, addr);
+    a = (uint *)bp->data;
+
+    // Получаем или выделяем конечный data block
+    if ((addr = a[second]) == 0) {
+      addr = balloc(ip->dev);
+      if (addr) {
+        a[second] = addr;
         log_write(bp);
       }
     }
@@ -464,8 +507,8 @@ void
 itrunc(struct inode *ip)
 {
   int i, j;
-  struct buf *bp;
-  uint *a;
+  struct buf *bp; //Указатель на буфер дискового блока в Buffer Cache
+  uint *a; //Указатель на массив номеров блоков внутри indirect block
 
   for (i = 0; i < NDIRECT; i++) {
     if (ip->addrs[i]) {
@@ -475,7 +518,7 @@ itrunc(struct inode *ip)
   }
 
   if (ip->addrs[NDIRECT]) {
-    bp = bread(ip->dev, ip->addrs[NDIRECT]);
+    bp = bread(ip->dev, ip->addrs[NDIRECT]); //находит или загружает содержимое дискового блока ip->addrs[NDIRECT] в Buffer Cache и возвращает указатель на заблокированный struct buf
     a = (uint *)bp->data;
     for (j = 0; j < NINDIRECT; j++) {
       if (a[j])
@@ -485,6 +528,34 @@ itrunc(struct inode *ip)
     bfree(ip->dev, ip->addrs[NDIRECT]);
     ip->addrs[NDIRECT] = 0;
   }
+
+  if (ip->addrs[NDIRECT + 1]) {
+  bp = bread(ip->dev, ip->addrs[NDIRECT + 1]);
+  a = (uint *)bp->data;
+
+  struct buf *bp2;
+  uint *a2;
+
+  for (i = 0; i < NINDIRECT; i++) {
+    if (a[i]) {
+
+      bp2 = bread(ip->dev, a[i]);
+      a2 = (uint *)bp2->data;
+
+      for (j = 0; j < NINDIRECT; j++) {
+        if (a2[j])
+          bfree(ip->dev, a2[j]);
+      }
+
+      brelse(bp2);
+      bfree(ip->dev, a[i]);
+    }
+  }
+
+  brelse(bp);
+  bfree(ip->dev, ip->addrs[NDIRECT + 1]);
+  ip->addrs[NDIRECT + 1] = 0;
+}
 
   ip->size = 0;
   iupdate(ip);

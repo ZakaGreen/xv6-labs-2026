@@ -333,7 +333,7 @@ sys_open(void)
   struct file *f;
   struct inode *ip;
   int n;
-  int retries;
+  int retries = 0;
 
   argint(1, &omode);
   if ((n = argstr(0, path, MAXPATH)) < 0)
@@ -349,10 +349,12 @@ sys_open(void)
     }
   } else {
     while(1){
+      // 1. Найти inode через namei()
       if ((ip = namei(path)) == 0) {
         end_op();
         return -1;
       }
+      // 2. Заблокировать inode
       ilock(ip);
       if (ip->type == T_DIR && omode != O_RDONLY) {
         iunlockput(ip);
@@ -361,13 +363,12 @@ sys_open(void)
       }
       if (ip->type == T_SYMLINK && !(omode & O_NOFOLLOW)){
         //1)Nacitaj obsah suboru do 'path' --> readi()
-        if(retries++ >= 10 || readi(ip, 0, path, 0, ip->size) != ip->size){
+        if (retries++ >= 10 || ip->size == 0 || ip->size > MAXPATH || 
+          readi(ip, 0, (uint64)path, 0, ip->size) != ip->size || path[ip->size - 1] != '\0') {
           iunlockput(ip);
           end_op();
           return -1;
         }
-        path[ip->size] = '\0';
-
         //2)Odomkni inode a zniz referencie na inode --> iunlockput()
         iunlockput(ip);
         continue;
@@ -547,32 +548,40 @@ sys_pipe(void)
 }
 
 uint64
-sys_symlink(void){
+sys_symlink(void)
+{
   char target[MAXPATH], path[MAXPATH];
   struct inode *ip;
 
+  // 1. Получить оба строковых аргумента
   if (argstr(0, target, MAXPATH) < 0 || argstr(1, path, MAXPATH) < 0)
     return -1;
 
-  begin_op();
+  // 2. begin_op()
+  begin_op(); //делаем пометку в log что мы начинаем менять fs
 
-  //1) vytvor subor 'path' typ T_SYMLINK -- create()
-  if ((ip = create(path, T_SYMLINK, 0, 0)) == 0){
+  // 3. Создать inode через create()
+  if ((ip = create(path, T_SYMLINK, 0, 0)) == 0){ //Создаёт новый пустой файл типа T_SYMLINK
     end_op();
     return -1;
-  }
+  } 
 
-  //2) do datovych blokov suboru 'path' uloz retazec 'target' --writei()
-  if (writei(ip, 0, (uint64)target, 0, strlen(target) + 1) != strlen(target)){
+  // 4. Записать target через writei()
+  //    Проверить количество записанных байтов
+  if (writei(ip, 0, (uint64)target, 0, strlen(target) + 1) != strlen(target) + 1){ //Записывает путь target в содержимое созданного файла
     iunlockput(ip);
     end_op();
-    //3)zmaz subor
     myproc()->trapframe->a0 = myproc()->trapframe->a1;
     sys_unlink();
     return -1;
-  }
+  } 
+  
+  // 5. Освободить inode
+  iunlockput(ip); // Снимает блокировку inode и уменьшает ref
 
-  iunlockput(ip);
-  end_op();
+  // 6. end_op()
+  end_op(); // делаем пометку, что я закончил файловую операцию
+
+  // 7. Вернуть 0
   return 0;
 }
