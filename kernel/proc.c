@@ -290,7 +290,7 @@ kfork(void)
   for (i = 0; i < 16; i++){
     np->vma[i] = p->vma[i];
     if (np->vma[i].used)
-      filedup(np->vma)
+      filedup(np->vma[i].f);
   }
 
   safestrcpy(np->name, p->name, sizeof(p->name));
@@ -709,23 +709,23 @@ procdump(void)
   }
 }
 
-struct vma *
-allocvma(unsigned long len){
-  struct proc *p = myproc();
+// struct vma *
+// allocvma(unsigned long len){
+//   struct proc *p = myproc();
 
-  if (p->next_vma_region + len > TRAPFRAME)
-    panic("allocvma: overflow");
+//   if (p->next_vma_region + len > TRAPFRAME)
+//     panic("allocvma: overflow");
 
-  for (int i = 0; i < 16; i==){
-    if(!p->vma[i].used){
-      p->vma[i].used = 1;
-      p->addr = p->next_vma_region;
-      next_vma_region += PGROUNDUP(len);
-      return &p->vma[i];
-    }
-  }
-  panic("allocvma: out of VMAs");
-};
+//   for (int i = 0; i < 16; i==){
+//     if(!p->vma[i].used){
+//       p->vma[i].used = 1;
+//       p->addr = p->next_vma_region;
+//       next_vma_region += PGROUNDUP(len);
+//       return &p->vma[i];
+//     }
+//   }
+//   panic("allocvma: out of VMAs");
+// };
 
 struct vma *
 findvma(uint64 addr){
@@ -740,10 +740,10 @@ findvma(uint64 addr){
   return 0;
 }
 
-struct vma *
-freevma(struct vma *vma){
-  if (vma->len > 0){
-    panic("freevma: len");
-  }
-  vma->used = 0;
-}
+// struct vma *
+// freevma(struct vma *vma){
+//   if (vma->len > 0){
+//     panic("freevma: len");
+//   }
+//   vma->used = 0;
+// }

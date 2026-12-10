@@ -18,6 +18,10 @@ int close(int);
 int kill(int);
 int exec(const char *, char **);
 int open(const char *, int);
+#ifdef LAB_MMAP
+void *mmap(void *addr, size_t length, int prot, int flags, int fd, off_t offset);
+int munmap(void *addr, size_t length);
+#endif
 int mknod(const char *, short, short);
 int unlink(const char *);
 int fstat(int fd, struct stat *);

@@ -83,6 +83,9 @@ struct vma{
   unsigned long len;
   int prot;
 
+  struct file *f;  // какой открытый файл служит источником байтов
+  int flags;       // MAP_PRIVATE или MAP_SHARED
+  uint64 offset;   // какому смещению файла соответствует addr
 };
 
 
@@ -98,6 +101,7 @@ struct proc {
   int killed;           // If non-zero, have been killed
   int xstate;           // Exit status to be returned to parent's wait
   int pid;              // Process ID
+  struct vma vma[16];
 
   // wait_lock must be held when using this:
   struct proc *parent; // Parent process

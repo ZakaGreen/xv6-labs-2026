@@ -15,6 +15,7 @@
 #include "sleeplock.h"
 #include "file.h"
 #include "fcntl.h"
+#include "memlayout.h"
 
 // Fetch the nth word-sized system call argument as a file descriptor
 // and return both the descriptor and the corresponding struct file.
@@ -533,41 +534,148 @@ uint64
 sys_mmap(void){
   uint64 addr;
   unsigned long len;
-  int prot, glags;
+  int prot, flags;
   struct file *f;
   long int offset;
 
   struct proc *p = myproc();
-  struct vma *vma;
+  struct vma *vma = 0;
 
   argaddr(0, &addr);
   len = (unsigned long)p->trapframe->a1;
   argint(2, &prot);
   argint(3, &flags);
   if (argfd(4, 0, &f) < 0)
-    panic("mmap: fd");
+    return -1;
   offset = (long int)p->trapframe->a5;
 
   if (addr)
-    panic("sys_mmap: addr");
+    return -1;
   if (!len)
-    panic("sys_mmap: len");
+    return -1;
   if (prot & ~(PROT_READ | PROT_WRITE))
-    panic("sys_mmap: prot");
+    return -1;
   if (flags != MAP_SHARED && flags != MAP_PRIVATE)
-    panic("sys_mmap: flags");
+    return -1;
   if (offset)
-    panic("sys_mmap: offset");
+    return -1;
 
   //doesnt allow read/write mapping of a file opened read-omly!
   if ((prot & PROT_WRITE) && flags == MAP_SHARED && !f-> writable)
-    panic("sys_mmap: write mapping of a file opened read-only");
-
-    vma = allocvma(len);
-    vma->prot = prot;
-    vma->flags = flags;
-    vma->f = filedup(f);
-    vma->offset = offset;
+    return -1;
   
-    return vma->addr;
+  //найти свободную запись в массиве vma текущего процесса
+  for (int i = 0; i < 16; i++) {
+    if (p->vma[i].used == 0) {
+        vma = &p->vma[i];
+        break;
+    }
+  }
+
+  if (vma == 0)
+    return -1;
+
+  uint64 top = TRAPFRAME; //TRAPFRAME — виртуальный адрес, с которого начинается служебная страница процесса.
+  for (int i = 0; i < 16; i++) {
+    if (p->vma[i].used == 1 && p->vma[i].addr < top) {
+        top = p->vma[i].addr;
+    }
+  }
+  if (len > top)
+    return -1;
+
+  uint64 start = PGROUNDDOWN(top - len);
+
+  if (start < p->sz)
+      return -1;
+
+  vma->addr = start;
+  vma->len = len;
+  vma->prot = prot;
+  vma->flags = flags;
+  vma->offset = offset;
+  vma->f = filedup(f);
+  vma->used = 1;
+
+  return vma->addr;
+}
+
+uint64
+sys_munmap(void)
+{
+  uint64 addr;
+  uint64 len;
+  struct proc *p = myproc();
+
+  argaddr(0, &addr);
+  argaddr(1, &len);
+
+  if (len == 0 || addr % PGSIZE != 0) //остаток покажет смещение байта внутри страницы.
+      return -1;
+
+  struct vma *v = findvma(addr);
+  if (v == 0)
+    return -1;
+
+  uint64 remaining = v->len - (addr - v->addr);
+  if (len > remaining)
+      return -1;
+
+  uint64 unmap_bytes = PGROUNDUP(len);
+  uint64 npages = unmap_bytes / PGSIZE;
+
+  // 1. Сохранить данные MAP_SHARED, пока кадры ещё доступны.
+  if (v->flags == MAP_SHARED && (v->prot & PROT_WRITE)) {
+    struct inode *ip = v->f->ip;
+
+    for (uint64 i = 0; i < npages; i++) {
+      uint64 va = addr + i * PGSIZE;
+      uint64 pa = walkaddr(p->pagetable, va);
+      if (pa == 0)
+        continue;
+
+      uint64 in_vma = va - v->addr;
+      uint64 file_off = v->offset + in_vma;
+
+      begin_op();
+      ilock(ip);
+
+      uint64 file_size = ip->size;
+      int bytes_to_write = 0;
+      int written = 0;
+
+      if (file_off < file_size) {
+        bytes_to_write = PGSIZE;
+        if (file_size - file_off < (uint64)bytes_to_write)
+          bytes_to_write = file_size - file_off;
+        if (v->len - in_vma < (uint64)bytes_to_write)
+          bytes_to_write = v->len - in_vma;
+
+        written = writei(ip, 0, pa, file_off, bytes_to_write);
+      }
+
+      iunlock(ip);
+      end_op();
+
+      if (written != bytes_to_write)
+        return -1;
+    }
+  }
+
+  // 2. Снять виртуальные страницы и освободить их физические кадры.
+  uvmunmap(p->pagetable, addr, npages, 1);
+
+  // 3. Обновить описание оставшейся области в RAM ядра.
+  if (addr == v->addr && unmap_bytes >= v->len) {
+    fileclose(v->f);
+    memset(v, 0, sizeof(*v));
+  } else if (addr == v->addr) {
+    v->addr   += unmap_bytes;
+    v->offset += unmap_bytes;
+    v->len    -= unmap_bytes;
+  } else {
+    v->len = addr - v->addr;
+  }
+
+  return 0;      
 }
