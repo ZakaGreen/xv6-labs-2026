@@ -4,13 +4,13 @@
 
 Moje laboratórne úlohy z operačných systémov na **FEI STU**, založené na **výučbovom operačnom systéme xv6 pre RISC-V**.
 
-Smerníkom a štruktúram v C som začal oveľa lepšie rozumieť, keď som si naštudoval fungovanie pamäte. Tieto úlohy mi umožňujú skúmať súvisiace témy v malom operačnom systéme: procesy, systémové volania, tabuľky stránok a pasce.
+Smerníkom a štruktúram v C som začal oveľa lepšie rozumieť, keď som si naštudoval fungovanie pamäte. Tieto úlohy mi umožňujú skúmať súvisiace témy v malom operačnom systéme: procesy, systémové volania, virtuálnu pamäť, zámky a súborové systémy.
 
-Zadania spravujem na [GitLabe](https://gitlab.com/ilushkalubotin/xv6-xliubotin-2026). Táto kópia na GitHube ich spája s mojimi ďalšími projektmi a zachováva existujúcu históriu vetiev.
+Väčšinu zadaní spravujem na [GitLabe](https://gitlab.com/ilushkalubotin/xv6-xliubotin-2026) a vetvy ručne prenášam na GitHub. Lokálnu vetvu `cow` som zverejnil priamo na GitHube.
 
 ## Prehľad laboratórnych úloh
 
-Každá vetva predstavuje samostatný stav zadania. Tabuľka opisuje prácu zachytenú v importovanej histórii.
+Každá z ôsmich úloh má vlastnú vetvu. Kliknutím na názov vetvy sa dostanete ku kódu a histórii commitov.
 
 | Vetva | Oblasť |
 | --- | --- |
@@ -18,9 +18,12 @@ Každá vetva predstavuje samostatný stav zadania. Tabuľka opisuje prácu zach
 | [syscall](https://github.com/ZakaGreen/xv6-labs-2026/tree/syscall) | Systémové volania vrátane ich zachytávania a úloh so sandboxom. |
 | [pgtbl](https://github.com/ZakaGreen/xv6-labs-2026/tree/pgtbl) | Tabuľky stránok a pamäť procesov. |
 | [traps](https://github.com/ZakaGreen/xv6-labs-2026/tree/traps) | Výpis zásobníka volaní jadra, `sigalarm` a `sigreturn`. |
-| [lock](https://github.com/ZakaGreen/xv6-labs-2026/tree/lock) | Začaté, zatiaľ rozpracované zadanie so zámkami. |
+| [cow](https://github.com/ZakaGreen/xv6-labs-2026/tree/cow) | **Rozpracované.** Kopírovanie pri zápise (copy-on-write) pri volaní `fork`, zdieľanie fyzických stránok a počítanie odkazov na ne. |
+| [lock](https://github.com/ZakaGreen/xv6-labs-2026/tree/lock) | **Rozpracované.** Samostatné zoznamy voľných stránok pre jednotlivé procesory a spinlock pre čitateľov a zapisovateľov. |
+| [fs](https://github.com/ZakaGreen/xv6-labs-2026/tree/fs) | Veľké súbory s dvojitou nepriamou adresáciou blokov a symbolické odkazy. |
+| [mmap](https://github.com/ZakaGreen/xv6-labs-2026/tree/mmap) | Mapovanie súborov do pamäte pomocou `mmap` a `munmap` a načítavanie stránok podľa potreby. |
 
-Vetva `main` pridáva tento sprievodný text k stavu vetvy `util`. Päť vetiev s úlohami zachováva pôvodné commity. Ide o kópiu stavu GitLabu v čase publikovania, nie o automaticky synchronizované zrkadlo.
+Vetva `main` obsahuje tento prehľad a kód z vetvy `util`. Vetvy s úlohami zachovávajú pôvodné commity.
 
 ## Lokálne preskúmanie
 
@@ -37,6 +40,6 @@ Zostavenie vyžaduje vhodný toolchain RISC-V a QEMU s podporou RISC-V. Odkazy n
 
 Samotné xv6 je dielom pôvodných autorov z MIT a ďalších prispievateľov. Mojím príspevkom sú školské úlohy FEI STU zaznamenané v študentských commitoch.
 
-Pôvodná [licencia](LICENSE), README a história sú zachované. Zdrojom školských zadaní zostáva repozitár na GitLabe.
+Pôvodná [licencia](LICENSE), README a história sú zachované.
 
 [Späť na môj profil](https://github.com/ZakaGreen)
